@@ -4,6 +4,7 @@ import string from '@adonisjs/core/helpers/string'
 import { DateTime } from 'luxon'
 
 import User from '#models/user'
+import { UserFactory } from '#database/factories/user_factory'
 
 test.group('Email verification', () => {
   test('should send verification email on sign up', async ({ client, assert, cleanup }) => {
@@ -39,19 +40,9 @@ test.group('Email verification', () => {
   })
 
   test('should verify email with valid token', async ({ client, assert }) => {
-    // Create user with verification token
-    const token = string.generateRandom(32)
-    const user = await User.create({
-      full_name: 'Verify Test',
-      email: 'verifytest@example.com',
-      password: 'password123',
-      metadata: {
-        email_verified: false,
-        email_verified_at: null,
-        email_verification_sent_at: DateTime.now().toISO(),
-        email_verification_token: token,
-      },
-    })
+    // Pending verification, confirmation already sent — matches the real flow
+    const user = await UserFactory.apply('pendingVerification').create()
+    const token = user.metadata.email_verification_token
 
     const response = await client.get(`/api/v1/verify-email?token=${token}`)
 
@@ -127,22 +118,14 @@ test.group('Email verification', () => {
     const { mails } = mail.fake()
     cleanup(() => mail.restore())
 
-    // Create unverified user
-    const user = await User.create({
-      full_name: 'Resend Test',
-      email: 'resendtest@example.com',
-      password: 'password123',
-      metadata: {
-        email_verified: false,
-        email_verification_token: string.generateRandom(32),
-        email_verification_sent_at: DateTime.now().toISO(),
-        email_verified_at: null,
-      },
-    })
+    // Pending verification, confirmation already sent — matches the real flow
+    const user = await UserFactory.apply('pendingVerification')
+      .merge({ password: 'password123' })
+      .create()
 
     // Sign in to get auth token
     const signInResponse = await client.post('/api/v1/sessions/sign-in').json({
-      uid: 'resendtest@example.com',
+      uid: user.email,
       password: 'password123',
     })
 
@@ -172,22 +155,12 @@ test.group('Email verification', () => {
   })
 
   test('should not resend if already verified', async ({ client }) => {
-    // Create verified user
-    await User.create({
-      full_name: 'Already Verified Resend',
-      email: 'verifiedresend@example.com',
-      password: 'password123',
-      metadata: {
-        email_verified: true,
-        email_verification_token: null,
-        email_verified_at: DateTime.now().toISO(),
-        email_verification_sent_at: DateTime.now().toISO(),
-      },
-    })
+    // Email already verified — matches the state left by VerifyEmailService
+    const user = await UserFactory.apply('verified').merge({ password: 'password123' }).create()
 
     // Sign in to get auth token
     const signInResponse = await client.post('/api/v1/sessions/sign-in').json({
-      uid: 'verifiedresend@example.com',
+      uid: user.email,
       password: 'password123',
     })
 
