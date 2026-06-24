@@ -112,8 +112,8 @@ export const ReservationFactory = factory
 
     // Calculate totals
     const subtotal = dynamicPrice * stayNights
-    const taxRate = 0.12 // 12% tax
-    const taxAmount = subtotal * taxRate
+    const taxRate = PricingHelper.TAX_RATE
+    const taxAmount = PricingHelper.calculateTax(subtotal)
 
     // Apply discounts based on guest type and length of stay
     let discountAmount = 0
@@ -185,6 +185,7 @@ export const ReservationFactory = factory
       })(),
       discount_amount: discountAmount,
       tax_amount: taxAmount,
+      tax_rate: taxRate,
       currency: 'USD',
       channel: (() => {
         // Determine channel based on guest type and booking lead time
@@ -397,7 +398,8 @@ export const ReservationFactory = factory
     reservation.check_out_date = DateTime.fromJSDate(checkIn).plus({ days: stayNights })
     reservation.room_rate = reservation.room_rate * 0.85 // Long stay discount
     const subtotal = reservation.room_rate * stayNights
-    reservation.tax_amount = subtotal * 0.1
+    reservation.tax_rate = PricingHelper.TAX_RATE
+    reservation.tax_amount = PricingHelper.calculateTax(subtotal)
     reservation.total_amount = subtotal + reservation.tax_amount
     reservation.discount_amount = subtotal * 0.15
     reservation.metadata.long_stay_discount = 0.15
@@ -432,7 +434,8 @@ export const ReservationFactory = factory
       reservation.check_out_date.diff(reservation.check_in_date, 'days').days
     )
     const subtotal = reservation.room_rate * nights
-    reservation.tax_amount = subtotal * 0.1
+    reservation.tax_rate = PricingHelper.TAX_RATE
+    reservation.tax_amount = PricingHelper.calculateTax(subtotal)
     reservation.total_amount = subtotal + reservation.tax_amount - reservation.discount_amount
 
     // Set payment status based on paid amount
