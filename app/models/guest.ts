@@ -182,6 +182,20 @@ export default class Guest extends BaseModel {
 
   /**
    * ------------------------------------------------------
+   * Computed
+   * ------------------------------------------------------
+   */
+
+  /**
+   * Whether the guest is on the restriction list (blacklist) and must be
+   * blocked from creating reservations or checking in (KAN-6).
+   */
+  get isRestricted(): boolean {
+    return this.is_blacklisted
+  }
+
+  /**
+   * ------------------------------------------------------
    * Hooks
    * ------------------------------------------------------
    */
