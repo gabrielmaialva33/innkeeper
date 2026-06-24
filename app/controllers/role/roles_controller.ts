@@ -10,12 +10,17 @@ import SyncRolesService from '#services/roles/sync_roles_service'
 
 @inject()
 export default class RolesController {
-  async list({ request, response }: HttpContext) {
+  async list({ request, response, auth }: HttpContext) {
     const service = await app.container.make(ListRolesService)
     const page = request.input('page', 1)
     const perPage = request.input('perPage', 10)
 
-    const roles = await service.run({ page, perPage })
+    // Scope roles to the authenticated user's organization so each tenant only
+    // sees its own set of profiles. A super admin without an organization keeps
+    // visibility over every role.
+    const organizationId = auth.user?.organization_id ?? null
+
+    const roles = await service.run({ page, perPage, organizationId })
     return response.json(roles)
   }
 
@@ -35,6 +40,16 @@ export default class RolesController {
       const roles = await db.from('roles').whereIn('id', roleIds)
       if (roles.length !== roleIds.length) {
         return response.notFound({ message: 'Role not found' })
+      }
+
+      // Enforce tenant isolation: a role can only be attached to a user that
+      // belongs to the same organization. This blocks an admin from granting a
+      // user a profile that belongs to another company.
+      const crossOrgRole = roles.find((role) => role.organization_id !== user.organization_id)
+      if (crossOrgRole) {
+        return response.forbidden({
+          message: 'Cannot assign a role that belongs to another organization',
+        })
       }
 
       // Check for existing role attachments
