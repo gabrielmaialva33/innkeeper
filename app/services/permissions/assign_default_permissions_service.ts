@@ -16,30 +16,59 @@ export default class AssignDefaultPermissionsService {
     private syncRolePermissionsService: SyncRolePermissionsService
   ) {}
 
-  async run(trx?: TransactionClientContract): Promise<void> {
-    // First, create all default permissions
+  async run(trx?: TransactionClientContract, organizationId?: number): Promise<void> {
+    // First, create all default permissions (a global, shared catalog)
     await this.createDefaultPermissionsService.run(trx)
 
-    // Then assign permissions to roles
-    await this.assignPermissionsToRoles(trx)
+    // Then assign permissions to the roles of the given organization (or to the
+    // global template roles when no organization is provided). Because roles
+    // are scoped per organization, syncing permissions for one tenant's roles
+    // never affects another tenant's roles.
+    await this.assignPermissionsToRoles(trx, organizationId)
   }
 
-  private async assignPermissionsToRoles(trx?: TransactionClientContract): Promise<void> {
+  /**
+   * Resolve a role by slug, scoped to the given organization (or to the global
+   * template roles when no organization is provided).
+   */
+  private async findRole(
+    slug: IRole.Slugs,
+    trx?: TransactionClientContract,
+    organizationId?: number
+  ): Promise<Role | null> {
+    const query = Role.query(trx ? { client: trx } : undefined).where('slug', slug)
+
+    if (organizationId !== undefined) {
+      query.where('organization_id', organizationId)
+    } else {
+      query.whereNull('organization_id')
+    }
+
+    return query.first()
+  }
+
+  private async assignPermissionsToRoles(
+    trx?: TransactionClientContract,
+    organizationId?: number
+  ): Promise<void> {
     // ROOT - All permissions
-    await this.assignRootPermissions(trx)
+    await this.assignRootPermissions(trx, organizationId)
 
     // ADMIN - All except permission management
-    await this.assignAdminPermissions(trx)
+    await this.assignAdminPermissions(trx, organizationId)
 
     // USER - Basic permissions
-    await this.assignUserPermissions(trx)
+    await this.assignUserPermissions(trx, organizationId)
 
     // GUEST - Read only
-    await this.assignGuestPermissions(trx)
+    await this.assignGuestPermissions(trx, organizationId)
   }
 
-  private async assignRootPermissions(trx?: TransactionClientContract): Promise<void> {
-    const rootRole = await Role.findBy('slug', IRole.Slugs.ROOT, { client: trx })
+  private async assignRootPermissions(
+    trx?: TransactionClientContract,
+    organizationId?: number
+  ): Promise<void> {
+    const rootRole = await this.findRole(IRole.Slugs.ROOT, trx, organizationId)
     if (rootRole) {
       const allPermissions = await Permission.query({ client: trx }).select('id')
       await this.syncRolePermissionsService.handle(
@@ -50,8 +79,11 @@ export default class AssignDefaultPermissionsService {
     }
   }
 
-  private async assignAdminPermissions(trx?: TransactionClientContract): Promise<void> {
-    const adminRole = await Role.findBy('slug', IRole.Slugs.ADMIN, { client: trx })
+  private async assignAdminPermissions(
+    trx?: TransactionClientContract,
+    organizationId?: number
+  ): Promise<void> {
+    const adminRole = await this.findRole(IRole.Slugs.ADMIN, trx, organizationId)
     if (adminRole) {
       const adminPermissions = await Permission.query({ client: trx })
         .whereNot('resource', IPermission.Resources.PERMISSIONS)
@@ -70,8 +102,11 @@ export default class AssignDefaultPermissionsService {
     }
   }
 
-  private async assignUserPermissions(trx?: TransactionClientContract): Promise<void> {
-    const userRole = await Role.findBy('slug', IRole.Slugs.USER, { client: trx })
+  private async assignUserPermissions(
+    trx?: TransactionClientContract,
+    organizationId?: number
+  ): Promise<void> {
+    const userRole = await this.findRole(IRole.Slugs.USER, trx, organizationId)
     if (userRole) {
       const userPermissions = await Permission.query({ client: trx })
         .where((query) => {
@@ -98,8 +133,11 @@ export default class AssignDefaultPermissionsService {
     }
   }
 
-  private async assignGuestPermissions(trx?: TransactionClientContract): Promise<void> {
-    const guestRole = await Role.findBy('slug', IRole.Slugs.GUEST, { client: trx })
+  private async assignGuestPermissions(
+    trx?: TransactionClientContract,
+    organizationId?: number
+  ): Promise<void> {
+    const guestRole = await this.findRole(IRole.Slugs.GUEST, trx, organizationId)
     if (guestRole) {
       const guestPermissions = await Permission.query({ client: trx })
         .whereIn('action', [IPermission.Actions.READ, IPermission.Actions.LIST])

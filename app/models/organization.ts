@@ -3,6 +3,7 @@ import { BaseModel, column, hasMany, SnakeCaseNamingStrategy } from '@adonisjs/l
 import type { HasMany } from '@adonisjs/lucid/types/relations'
 import Hotel from '#models/hotel'
 import User from '#models/user'
+import Role from '#models/role'
 
 export default class Organization extends BaseModel {
   static table = 'organizations'
@@ -108,6 +109,11 @@ export default class Organization extends BaseModel {
     foreignKey: 'organization_id',
   })
   declare users: HasMany<typeof User>
+
+  @hasMany(() => Role, {
+    foreignKey: 'organization_id',
+  })
+  declare roles: HasMany<typeof Role>
 
   /**
    * ------------------------------------------------------

@@ -17,14 +17,32 @@ export const AvailableRoles = [
 export default class CreateDefaultRolesService {
   constructor(private rolesRepository: RolesRepository) {}
 
-  async run(trx?: TransactionClientContract) {
+  /**
+   * Create the default set of roles. When an organizationId is provided the
+   * roles are scoped to that organization, so each tenant owns its own set of
+   * profiles. Without it, the global template roles (organization_id = null)
+   * are created. The lookup is keyed by (organization_id, slug) to stay
+   * idempotent per organization.
+   */
+  async run(trx?: TransactionClientContract, organizationId?: number) {
+    const options = trx ? { client: trx } : undefined
+
     for (const role of AvailableRoles) {
-      const r = await this.rolesRepository.findBy(
-        'slug',
-        role.slug,
-        trx ? { client: trx } : undefined
-      )
-      if (!r) await this.rolesRepository.create(role, trx ? { client: trx } : undefined)
+      const query = Role.query(options).where('slug', role.slug)
+
+      if (organizationId !== undefined) {
+        query.where('organization_id', organizationId)
+      } else {
+        query.whereNull('organization_id')
+      }
+
+      const existing = await query.first()
+      if (!existing) {
+        await this.rolesRepository.create(
+          { ...role, organization_id: organizationId ?? null },
+          options
+        )
+      }
     }
   }
 }
