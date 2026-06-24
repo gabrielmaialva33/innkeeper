@@ -50,6 +50,7 @@ export default class PermissionMiddleware {
       await auditService.logPermissionCheck(
         {
           userId: user.id,
+          organizationId: user.organization_id,
           resource,
           action,
           context: options.context,
@@ -73,6 +74,7 @@ export default class PermissionMiddleware {
     await auditService.logPermissionCheck(
       {
         userId: user.id,
+        organizationId: user.organization_id,
         resource,
         action,
         context: options.context,
