@@ -21,6 +21,17 @@ export const createUserValidator = vine.compile(
       })
       .optional(),
     password: vine.string().minLength(6).confirmed({ confirmationField: 'password_confirmation' }),
+    organization_id: vine
+      .number()
+      .exists(async (db, value) => {
+        const organization = await db
+          .from('organizations')
+          .where('id', value)
+          .where('is_deleted', false)
+          .first()
+        return !!organization
+      })
+      .optional(),
   })
 )
 
