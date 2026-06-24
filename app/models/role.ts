@@ -1,9 +1,16 @@
 import { DateTime } from 'luxon'
-import { BaseModel, column, manyToMany, SnakeCaseNamingStrategy } from '@adonisjs/lucid/orm'
-import type { ManyToMany } from '@adonisjs/lucid/types/relations'
+import {
+  BaseModel,
+  belongsTo,
+  column,
+  manyToMany,
+  SnakeCaseNamingStrategy,
+} from '@adonisjs/lucid/orm'
+import type { BelongsTo, ManyToMany } from '@adonisjs/lucid/types/relations'
 import IRole from '#interfaces/role_interface'
 import User from '#models/user'
 import Permission from '#models/permission'
+import Organization from '#models/organization'
 
 export default class Role extends BaseModel {
   static table = 'roles'
@@ -26,6 +33,9 @@ export default class Role extends BaseModel {
   @column()
   declare slug: IRole.Slugs
 
+  @column()
+  declare organization_id: number | null
+
   @column.dateTime({ autoCreate: true })
   declare created_at: DateTime
 
@@ -47,6 +57,11 @@ export default class Role extends BaseModel {
     pivotTimestamps: true,
   })
   declare permissions: ManyToMany<typeof Permission>
+
+  @belongsTo(() => Organization, {
+    foreignKey: 'organization_id',
+  })
+  declare organization: BelongsTo<typeof Organization>
 
   /**
    * ------------------------------------------------------

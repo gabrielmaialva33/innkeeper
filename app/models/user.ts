@@ -145,7 +145,19 @@ export default class User extends compose(BaseModel, AuthFinder) {
 
   @afterCreate()
   static async setDefaultRole(user: User) {
-    const role = await Role.findBy('slug', IRole.Slugs.USER)
+    // Roles are scoped per organization: a new user must only ever receive the
+    // default role from its own organization, never one belonging to another
+    // tenant. Users without an organization (e.g. super admins) fall back to
+    // the global template role.
+    const query = Role.query().where('slug', IRole.Slugs.USER)
+
+    if (user.organization_id) {
+      query.where('organization_id', user.organization_id)
+    } else {
+      query.whereNull('organization_id')
+    }
+
+    const role = await query.first()
     if (role) {
       await user.related('roles').attach([role.id])
     }
