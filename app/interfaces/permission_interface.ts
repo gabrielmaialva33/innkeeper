@@ -33,6 +33,7 @@ namespace IPermission {
     SETTINGS = 'settings',
     REPORTS = 'reports',
     AUDIT = 'audit',
+    RESERVATIONS = 'reservations',
   }
 
   export enum Actions {
