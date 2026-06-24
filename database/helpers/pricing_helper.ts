@@ -11,6 +11,15 @@ export interface PricingFactors {
 }
 
 export class PricingHelper {
+  // Single source of truth for the reservation tax rate. Keeping it here (instead of
+  // hard-coding percentages across factories/seeders) makes every creation path apply
+  // the same rate and lets it be audited per reservation. Configurable via
+  // RESERVATION_TAX_RATE (e.g. 0.12 = 12%); defaults to 10% when unset/invalid.
+  static readonly TAX_RATE = ((): number => {
+    const raw = Number(process.env.RESERVATION_TAX_RATE)
+    return Number.isFinite(raw) && raw >= 0 ? raw : 0.1
+  })()
+
   // Seasonal multipliers
   private static readonly SEASONAL_MULTIPLIERS = {
     peak: 1.5, // Jun-Aug, Dec
@@ -85,6 +94,14 @@ export class PricingHelper {
 
     // Round to 2 decimal places
     return Math.round(price * 100) / 100
+  }
+
+  /**
+   * Calculate the tax owed on a subtotal using the single configured tax rate.
+   * tax = subtotal * TAX_RATE
+   */
+  static calculateTax(subtotal: number): number {
+    return Math.round(subtotal * this.TAX_RATE * 100) / 100
   }
 
   /**
