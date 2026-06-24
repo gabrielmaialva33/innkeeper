@@ -2,6 +2,7 @@ import { DateTime } from 'luxon'
 import { BaseModel, belongsTo, column, SnakeCaseNamingStrategy } from '@adonisjs/lucid/orm'
 import type { BelongsTo } from '@adonisjs/lucid/types/relations'
 import User from '#models/user'
+import Organization from '#models/organization'
 
 export default class AuditLog extends BaseModel {
   static table = 'audit_logs'
@@ -18,6 +19,10 @@ export default class AuditLog extends BaseModel {
   // User and session info
   @column()
   declare user_id: number | null
+
+  // Tenant the action belonged to, captured when the event happened
+  @column()
+  declare organization_id: number | null
 
   @column()
   declare session_id: string | null
@@ -81,6 +86,11 @@ export default class AuditLog extends BaseModel {
   })
   declare user: BelongsTo<typeof User>
 
+  @belongsTo(() => Organization, {
+    foreignKey: 'organization_id',
+  })
+  declare organization: BelongsTo<typeof Organization>
+
   /**
    * ------------------------------------------------------
    * Query Scopes
@@ -88,6 +98,10 @@ export default class AuditLog extends BaseModel {
    */
   static byUser = (query: any, userId: number) => {
     return query.where('user_id', userId)
+  }
+
+  static byOrganization = (query: any, organizationId: number) => {
+    return query.where('organization_id', organizationId)
   }
 
   static byResource = (query: any, resource: string) => {

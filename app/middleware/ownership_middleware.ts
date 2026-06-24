@@ -54,6 +54,7 @@ export default class OwnershipMiddleware {
       await this.auditService.logPermissionCheck(
         {
           userId: user.id,
+          organizationId: user.organization_id,
           resource,
           action,
           context,
@@ -80,6 +81,7 @@ export default class OwnershipMiddleware {
         await this.auditService.logPermissionCheck(
           {
             userId: user.id,
+            organizationId: user.organization_id,
             resource,
             action,
             context,
@@ -99,6 +101,7 @@ export default class OwnershipMiddleware {
       await this.auditService.logPermissionCheck(
         {
           userId: user.id,
+          organizationId: user.organization_id,
           resource,
           action,
           context,
@@ -118,6 +121,7 @@ export default class OwnershipMiddleware {
       await this.auditService.logPermissionCheck(
         {
           userId: user.id,
+          organizationId: user.organization_id,
           resource,
           action,
           context,

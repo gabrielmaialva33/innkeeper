@@ -1,9 +1,11 @@
 import { inject } from '@adonisjs/core'
 import type { HttpContext } from '@adonisjs/core/http'
 import AuditLog from '#models/audit_log'
+import User from '#models/user'
 
 export interface AuditLogData {
   userId?: number
+  organizationId?: number | null
   sessionId?: string
   resource: string
   action: string
@@ -22,6 +24,7 @@ export default class AuditService {
   async logPermissionCheck(data: AuditLogData, ctx?: HttpContext): Promise<AuditLog> {
     const auditData: Partial<AuditLog> = {
       user_id: data.userId || null,
+      organization_id: await this.resolveOrganizationId(data),
       session_id: data.sessionId || null,
       resource: data.resource,
       action: data.action,
@@ -58,11 +61,16 @@ export default class AuditService {
       resource?: string
       action?: string
       result?: 'granted' | 'denied'
+      organizationId?: number
       startDate?: Date
       endDate?: Date
     } = {}
   ): Promise<{ logs: AuditLog[]; total: number }> {
     const query = AuditLog.query().where('user_id', userId).orderBy('created_at', 'desc')
+
+    if (options.organizationId) {
+      query.where('organization_id', options.organizationId)
+    }
 
     if (options.resource) {
       query.where('resource', options.resource)
@@ -107,17 +115,25 @@ export default class AuditService {
       hours?: number
       maxFailedAttempts?: number
       suspiciousIps?: string[]
+      organizationId?: number
     } = {}
   ): Promise<any[]> {
-    const { hours = 24, maxFailedAttempts = 5, suspiciousIps = [] } = options
+    const { hours = 24, maxFailedAttempts = 5, suspiciousIps = [], organizationId } = options
     const alerts: any[] = []
 
     // Check for repeated failed attempts
-    const failedAttempts = await AuditLog.query()
+    const failedAttemptsQuery = AuditLog.query()
       .where('result', 'denied')
       .where('created_at', '>=', new Date(Date.now() - hours * 60 * 60 * 1000))
-      .groupBy('user_id', 'ip_address')
-      .select('user_id', 'ip_address')
+
+    if (organizationId) {
+      failedAttemptsQuery.where('organization_id', organizationId)
+    }
+
+    // Group by organization so counts never blend activity across tenants
+    const failedAttempts = await failedAttemptsQuery
+      .groupBy('user_id', 'organization_id', 'ip_address')
+      .select('user_id', 'organization_id', 'ip_address')
       .count('* as attempts')
       .having('attempts', '>=', maxFailedAttempts)
 
@@ -126,6 +142,7 @@ export default class AuditService {
         type: 'repeated_failed_attempts',
         severity: 'high',
         userId: attempt.user_id,
+        organizationId: attempt.organization_id,
         ipAddress: attempt.ip_address,
         attempts: attempt.$extras.attempts,
         description: `${attempt.$extras.attempts} failed permission attempts in ${hours} hours`,
@@ -134,17 +151,24 @@ export default class AuditService {
 
     // Check for suspicious IPs
     if (suspiciousIps.length > 0) {
-      const suspiciousActivity = await AuditLog.query()
+      const suspiciousActivityQuery = AuditLog.query()
         .whereIn('ip_address', suspiciousIps)
         .where('created_at', '>=', new Date(Date.now() - hours * 60 * 60 * 1000))
-        .groupBy('ip_address')
-        .select('ip_address')
+
+      if (organizationId) {
+        suspiciousActivityQuery.where('organization_id', organizationId)
+      }
+
+      const suspiciousActivity = await suspiciousActivityQuery
+        .groupBy('organization_id', 'ip_address')
+        .select('organization_id', 'ip_address')
         .count('* as activity')
 
       suspiciousActivity.forEach((activity: any) => {
         alerts.push({
           type: 'suspicious_ip_activity',
           severity: 'medium',
+          organizationId: activity.organization_id,
           ipAddress: activity.ip_address,
           activity: activity.$extras.activity,
           description: `Activity detected from suspicious IP: ${activity.ip_address}`,
@@ -162,15 +186,20 @@ export default class AuditService {
     startDate: Date
     endDate: Date
     userId?: number
+    organizationId?: number
     resource?: string
     groupBy?: 'user' | 'resource' | 'action' | 'day'
   }): Promise<any> {
-    const { startDate, endDate, userId, resource, groupBy = 'day' } = options
+    const { startDate, endDate, userId, organizationId, resource, groupBy = 'day' } = options
 
     const query = AuditLog.query().whereBetween('created_at', [startDate, endDate])
 
     if (userId) {
       query.where('user_id', userId)
+    }
+
+    if (organizationId) {
+      query.where('organization_id', organizationId)
     }
 
     if (resource) {
@@ -220,6 +249,24 @@ export default class AuditService {
     const deletedCount = await AuditLog.query().where('created_at', '<', cutoffDate).delete()
 
     return deletedCount[0]
+  }
+
+  /**
+   * Resolve the organization the action belonged to. Prefers the value the
+   * caller captured at event time; falls back to the acting user's organization
+   * so neither the granted nor the denied path is ever left without a tenant.
+   */
+  private async resolveOrganizationId(data: AuditLogData): Promise<number | null> {
+    if (data.organizationId !== undefined) {
+      return data.organizationId
+    }
+
+    if (data.userId) {
+      const user = await User.find(data.userId)
+      return user?.organization_id ?? null
+    }
+
+    return null
   }
 
   /**
