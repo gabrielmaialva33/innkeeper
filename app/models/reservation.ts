@@ -100,6 +100,9 @@ export default class Reservation extends BaseModel {
   declare tax_amount: number
 
   @column()
+  declare tax_rate: number
+
+  @column()
   declare currency: string
 
   @column()
