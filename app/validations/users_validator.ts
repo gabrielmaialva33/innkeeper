@@ -29,6 +29,7 @@ export const editUserValidator = vine.withMetaData<{ userId: number }>().compile
     full_name: vine.string().trim().optional(),
     email: vine
       .string()
+      .email()
       .trim()
       .unique(async (db, value, field) => {
         const user = await db
