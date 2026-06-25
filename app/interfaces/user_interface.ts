@@ -31,6 +31,7 @@ namespace IUser {
     email: string
     username?: string
     password: string
+    organization_id?: number | null
   }
 
   export interface EditPayload {

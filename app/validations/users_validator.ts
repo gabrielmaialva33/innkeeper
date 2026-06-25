@@ -21,6 +21,7 @@ export const createUserValidator = vine.compile(
       })
       .optional(),
     password: vine.string().minLength(6).confirmed({ confirmationField: 'password_confirmation' }),
+    organization_id: vine.number().positive().optional(),
   })
 )
 
