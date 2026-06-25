@@ -1,6 +1,9 @@
 import { BaseSeeder } from '@adonisjs/lucid/seeders'
+import app from '@adonisjs/core/services/app'
 import Organization from '#models/organization'
 import logger from '@adonisjs/core/services/logger'
+import CreateDefaultRolesService from '#services/roles/create_default_roles_service'
+import AssignDefaultPermissionsService from '#services/permissions/assign_default_permissions_service'
 
 export default class extends BaseSeeder {
   async run() {
@@ -41,5 +44,19 @@ export default class extends BaseSeeder {
     ])
 
     logger.info(`✓ Created/updated ${organizations.length} organizations`)
+
+    // Provision a dedicated set of roles (and their default permissions) for
+    // each organization, so every tenant owns its own profiles. This keeps
+    // permission edits isolated per organization and lets new users inherit the
+    // default role of their own company.
+    const createRoles = await app.container.make(CreateDefaultRolesService)
+    const assignPermissions = await app.container.make(AssignDefaultPermissionsService)
+
+    for (const org of organizations) {
+      await createRoles.run(undefined, org.id)
+      await assignPermissions.run(undefined, org.id)
+    }
+
+    logger.info(`✓ Provisioned roles and permissions for ${organizations.length} organizations`)
   }
 }
